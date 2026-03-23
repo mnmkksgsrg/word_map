@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+/* 予備：Tailwindが動かない時でも最低限の配置を保つためのコード */
+:root {
+  --background: #fcfcfd;
+  --foreground: #1e293b;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  margin: 0;
+  font-family: sans-serif;
+}
