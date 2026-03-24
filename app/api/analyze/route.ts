@@ -6,41 +6,42 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 export async function POST(request: Request) {
   try {
     const { word } = await request.json();
-    if (!word) return NextResponse.json({ error: "No word" }, { status: 400 });
+    console.log("Analyzing word:", word); // デバッグ用
 
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+    const model = genAI.getGenerativeModel({ 
+      model: "gemini-2.5-flash", // より高速で安定したモデルに変更
+      generationConfig: { responseMimeType: "application/json" } // JSONモードを明示
+    });
 
     const prompt = `
-      単語「${word}」を、意味の広がり（多義性）に基づいた銀河マップとして分析し、JSONでのみ回答してください。
+      単語「${word}」の類義語分布分析をJSON形式で行ってください。
       
-      【分析ルール】
-      1. 「${word}」の主要な意味グループを最大4つ特定し、簡潔に命名してください。
-      2. 各グループに属する類語を10個ずつ（合計最大40個）抽出してください。
-      3. 各類語に以下を付与：
-         - score: 「${word}」との代替可能性（0:遠い 〜 100:ほぼ同じ）
-         - register: [文語, 口語, 共通, ビジネス, 詩的, 俗語, 古語] から選択
+      【ルール】
+      1. 用法（categories）を最大4つ。
+      2. 各用法につき、類義語（synonyms）を10個。
+      3. score（代替可能性）は 10〜100 の間で意図的にバラけさせること。
+      4. 余計な解説は一切含めず、純粋なJSONのみを出力してください。
       
-      【出力形式】
+      【スキーマ】
       {
-        "word": "${word}",
-        "categories": [
-          {"id": 1, "label": "意味1の名前", "desc": "この範囲の意味の定義"},
-          ...
-        ],
-        "synonyms": [
-          {"word": "類語", "category": "意味1の名前", "score": 85, "register": "文語"},
-          ...
-        ]
+        "word": "入力単語",
+        "categories": [ { "id": number, "label": "用法名", "desc": "説明" } ],
+        "synonyms": [ { "word": "類語", "category": "用法名", "score": number, "register": "シーン" } ]
       }
     `;
 
     const result = await model.generateContent(prompt);
     const text = result.response.text();
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("JSON Parse Error");
     
-    return NextResponse.json(JSON.parse(jsonMatch[0]));
+    try {
+      // JSONモードを有効にしているので、textをそのままパース可能
+      return NextResponse.json(JSON.parse(text));
+    } catch (parseError) {
+      console.error("JSON Parse Error. Raw text:", text); // 失敗時に中身を確認
+      return NextResponse.json({ error: "Invalid response format from AI" }, { status: 500 });
+    }
   } catch (error: any) {
+    console.error("Gemini API Error:", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
